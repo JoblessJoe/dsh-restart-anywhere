@@ -78,8 +78,10 @@ Click **Restart dsh** and confirm. The icon spins while dsh restarts, and the pa
 
 Agents get the same restart as a tool, e.g. after installing or editing a plugin they want to test.
 
-- **`dsh_restart({ continue_prompt? })`:** restarts dsh exactly like the button.
-- **`continue_prompt`:** once dsh is back, the agent is woken in the same session with this text as its next instruction. Leave it out and the session just stays stopped.
+- **`dsh_restart({ continue_prompt? })`:** restarts dsh exactly like the button. Use it only when the change you just made needs a restart to take effect (a plugin installed or edited in the profile, a config change, harness work that loads at boot) — and call it as the last tool call of your turn.
+- **The turn ends cleanly.** The tool result closes the turn, then the restart waits until that result is on disk before dsh swaps — no half-written turn, no "interrupted" state in the log. dsh is back in a few seconds; your browser tab reconnects by itself.
+- **`continue_prompt`:** what to do first once dsh is back. dsh then wakes you **in the same session** with that text as your next instruction — delivered as a harness notice ("[DSH RESTART] … not a message from the user"), never as something that looks like the user wrote it. Your full conversation is restored, so keep it to one or two sentences. Leave it out and the session just stays stopped.
+- **The wake is delivered reliably:** it is parked before the restart is committed, and the next dsh retries until the session has acknowledged it (inbox check + durable flush), so one failed resume or a crash right after boot can't lose it.
 - **Root sessions only:** subagents don't get the tool.
 - A wake older than 5 minutes is dropped, so a restart that never happened can't wake a session later.
 
