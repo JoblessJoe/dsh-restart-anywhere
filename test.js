@@ -52,11 +52,11 @@ function mount({ appExit, roots = [], resolveAgent } = {}) {
   const tools = new Map(), listeners = {}, followups = [], flushed = []
   const services = { appExit, webServer: undefined }
   const agentOf = (id) => ({
-    session: { id },
+    session: { id, header: id === 'sub' ? { origin: 'subagent' } : {} },
     inbox: { nextTurn: [], nextStep: [] },
     ctx: { effect: f => f(), tools: { register: t => tools.set(id, t) } },
   })
-  const agents = { roots: () => roots, list: [] }
+  const agents = { roots: () => roots, list: () => [] }
   const ctx = {
     get: k => services[k], effect: f => f(), on: (e, f) => { listeners[e] = f },
     connection: { fetch: { register: r => { ctx.route = r } } },
