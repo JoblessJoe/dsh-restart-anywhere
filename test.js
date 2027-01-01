@@ -200,4 +200,40 @@ for (const bad of [
   console.warn = warn
   assert.match(warned, /wake attempt|giving up/)
 }
+{ // a restart records agents that were mid-turn (subagents fold into their root); the next boot tells them
+  const INT = join(process.env.DSH_HOME, 'restart-anywhere', 'interrupted.json')
+  const mk = (id, status, parentSession) => ({ id, status, session: { id, header: parentSession ? { origin: 'subagent', parentSession } : {} } })
+  const live = [mk('session-R', 'running'), mk('session-C', 'running', 'session-R'), mk('session-I', 'idle')]
+  const m = mount({ appExit: () => {} })
+  m.ctx.agents.list = () => live
+  const res = await m.ctx.route.fetch(new Request('http://x/api/dsh-restart', { method: 'POST' }))
+  assert.strictEqual(res.status, 202)
+  const rec = JSON.parse(readFileSync(INT, 'utf8'))
+  assert.deepStrictEqual(rec.entries, [{ sessionId: 'session-R', subagents: ['C'] }]) // idle agent skipped, child folded in
+  const m2 = mount({})
+  await tick(); await tick() // boot delivers it on mount
+  assert.strictEqual(m2.followups.length, 1)
+  assert.match(m2.followups[0].content[0].text, /interrupted/)
+  assert.match(m2.followups[0].content[0].text, /subagents.*C/)
+  assert.ok(!existsSync(INT), 'one shot')
+  assert.match(readFileSync(join(process.env.DSH_HOME, 'restart-anywhere', 'telemetry.log'), 'utf8'), /"event":"restart"/)
+  await new Promise(r => setTimeout(r, 2500)) // let the teardown timer of this restart finish
+}
+{ // corrupt file: dropped and logged, nothing woken, no crash
+  const INT = join(process.env.DSH_HOME, 'restart-anywhere', 'interrupted.json')
+  writeFileSync(INT, '{not json')
+  const m = mount({})
+  await tick(); await tick()
+  assert.strictEqual(m.followups.length, 0)
+  assert.ok(!existsSync(INT))
+  assert.match(readFileSync(join(process.env.DSH_HOME, 'restart-anywhere', 'telemetry.log'), 'utf8'), /interrupted-corrupt/)
+}
+{ // second restart mid-delivery keeps the not-yet-woken session; one failing session does not block the next
+  const INT = join(process.env.DSH_HOME, 'restart-anywhere', 'interrupted.json')
+  writeFileSync(INT, JSON.stringify({ at: Date.now(), by: 'x', entries: [{ sessionId: 'session-A', subagents: [] }, { sessionId: 'session-B', subagents: [] }] }))
+  const m = mount({ resolveAgent: async id => id === 'session-A' ? { error: 'gone' } : { agent: { session: { id }, inbox: { nextTurn: [], nextStep: [] }, followup: () => {} } } })
+  await new Promise(r => setTimeout(r, 6500)) // mount delivers on boot; session-A burns its 5 retries first
+  assert.ok(!existsSync(INT), 'every entry handled, file removed')
+  assert.match(readFileSync(join(process.env.DSH_HOME, 'restart-anywhere', 'telemetry.log'), 'utf8'), /"event":"interrupted-done","woken":1,"total":2/)
+}
 console.log('ok: tool + wake')

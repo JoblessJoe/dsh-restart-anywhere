@@ -72,7 +72,17 @@ Requires dsh 0.2.0 or newer and Node 20+. There's no build step and no runtime n
 
 Click **Restart dsh** and confirm. The icon spins while dsh restarts, and the page reloads when the new dsh is up, usually within about 5 seconds.
 
-> Running agent sessions are interrupted by a restart, like with any restart. The confirmation dialog says so.
+> Running agent sessions are interrupted by a restart, but they are resumed automatically afterwards (see below). The confirmation dialog says so.
+
+## Interrupted sessions resume by themselves
+
+Works for the button and for `dsh_restart`. Right before dsh goes down, the plugin records every session that is mid-turn. Once dsh is back, each one is woken in its own session with a harness notice ("dsh was restarted while you were working, continue"), one at a time so they don't all load the model at once.
+
+- **Parallel sessions:** every running session is resumed, not only the one that triggered the restart.
+- **Subagents:** they can't survive a restart. Their top-level session is woken and told which subagents were killed, so it can re-spawn them if still needed.
+- **Survives a second restart:** sessions not woken yet stay queued, and each one is removed only after it was delivered.
+- **Expires after 5 minutes:** a record older than that is dropped, so a stale restart can't wake sessions later.
+- **Logged:** `~/.dsh/restart-anywhere/telemetry.log` (one JSON line per event) shows who was running at restart (`restart`, with a `live` list), and at boot `interrupted-found`, `wake-delivered` / `wake-failed` per session, and `interrupted-done`. Failures also go to dsh's console as `dsh-restart-anywhere: …`.
 
 ## For agents: the `dsh_restart` tool
 
@@ -101,6 +111,7 @@ Verified live with dsh 0.2.0 on Linux:
 - **Wrapper path:** Node without `execve`, three restarts in a row, then Ctrl-C.
 - **Supervisor that only restarts on failure:** dsh stays up and the supervisor never notices.
 - **`--port 0`**, and two clicks at once.
+- **Parallel sessions:** two sessions mid-turn, restart with the button. Both were recorded and woken after boot and carried on with their task.
 - **`dsh_restart` tool:** an agent calls it with a `continue_prompt`, under systemd and in place via `execve`. Both times it was woken in the same session within seconds and finished the task. The session still reloads cleanly afterwards.
 
 macOS uses the same `execve` path as Linux, and Windows the same wrapper path as old Node. Neither has been run on real hardware yet, so reports are very welcome.
