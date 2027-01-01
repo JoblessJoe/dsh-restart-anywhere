@@ -91,6 +91,6 @@
     "esbuild": "^0.28.2"
   },
   "dependencies": {
-    "dsh-update-kit": "^0.1.1"
+    "dsh-update-kit": "^0.1.2"
   }
 }
